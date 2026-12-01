@@ -12,9 +12,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+      - name: Checkout (clone, sha256-compatible)
+        run: |
+          git clone --depth=1 --branch "${{ github.ref_name }}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" repo
+          cd repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "REPO_DIR=$PWD" >> "$GITHUB_ENV"
 
       - name: Install MinGW cross-compiler
         run: |
@@ -22,9 +27,11 @@ jobs:
           sudo apt-get install -y mingw-w64 zip
 
       - name: Build kenny.exe
+        working-directory: ${{ env.REPO_DIR }}
         run: bash scripts/build.sh
 
       - name: Repack GHOST_FOX_WIN.zip
+        working-directory: ${{ env.REPO_DIR }}
         run: |
           rm -f GHOST_FOX_WIN.zip
           zip -r -q GHOST_FOX_WIN.zip \
@@ -32,13 +39,12 @@ jobs:
             core dpi profile scripts src
 
       - name: Commit artifacts
+        working-directory: ${{ env.REPO_DIR }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add kenny.exe GHOST_FOX_WIN.zip
           if git diff --cached --quiet; then
             echo "Nothing to commit"
           else
             git commit -m "CI: rebuild kenny.exe [skip ci]"
-            git push
+            git push origin "${{ github.ref_name }}"
           fi
