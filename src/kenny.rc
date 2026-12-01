@@ -1,0 +1,32 @@
+#include <windows.h>
+
+1 ICON "kenny.ico"
+
+1 24 "kenny.manifest"
+
+1 VERSIONINFO
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
+FILEOS          0x40004L
+FILETYPE        0x1L
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Ghost Fox Project"
+            VALUE "FileDescription",  "Ghost Fox portable stealth browser launcher"
+            VALUE "FileVersion",      "2.0.0.0"
+            VALUE "InternalName",     "kenny"
+            VALUE "LegalCopyright",   "MIT License"
+            VALUE "OriginalFilename", "kenny.exe"
+            VALUE "ProductName",      "Ghost Fox"
+            VALUE "ProductVersion",   "2.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END
