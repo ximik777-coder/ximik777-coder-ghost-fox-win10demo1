@@ -170,7 +170,7 @@ static int extract_vless(const char *body, size_t len, char *out, size_t out_cch
 static void build_status_json(gf_control_state_t *st, char *out, size_t out_cch)
 {
     gf_mode_t m = st->tunnel.mode;
-    BOOL up = (m == GF_MODE_WIFI) || (st->tunnel.proc != NULL);
+    BOOL up = (m == GF_MODE_WIFI || m == GF_MODE_DPI) || (st->tunnel.proc != NULL);
     DWORD backend = gf_tunnel_backend_port(m);
     int ping = gf_tunnel_ping(&st->tunnel);
     const char *engine = gf_engine_name(&st->tunnel);
@@ -321,7 +321,7 @@ static void handle_client(gf_control_state_t *st, SOCKET c)
                 }
             } else {
                 const char *e =
-                    "{\"ok\":false,\"error\":\"unknown mode, use MOB1|MOB2|WIFI|OFF\"}";
+                    "{\"ok\":false,\"error\":\"unknown mode, use MOB1|MOB2|WIFI|DPI|OFF\"}";
                 send_response(c, 400, "application/json", e, strlen(e));
             }
         } else {

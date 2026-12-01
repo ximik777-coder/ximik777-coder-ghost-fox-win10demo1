@@ -48,6 +48,7 @@ typedef struct {
 typedef struct {
     SOCKET a;
     SOCKET b;
+    int frag;
 } gf_relay_t;
 
 static void set_err(char *err, size_t err_cch, const char *msg)
@@ -96,6 +97,8 @@ const char *gf_mode_name(gf_mode_t mode)
         return "MOB2";
     case GF_MODE_WIFI:
         return "WIFI";
+    case GF_MODE_DPI:
+        return "DPI";
     case GF_MODE_OFF:
     default:
         return "OFF";
@@ -116,6 +119,10 @@ BOOL gf_parse_mode_name(const char *name, gf_mode_t *out)
     }
     if (gf_equals_ci(name, "WIFI")) {
         *out = GF_MODE_WIFI;
+        return TRUE;
+    }
+    if (gf_equals_ci(name, "DPI") || gf_equals_ci(name, "FREE")) {
+        *out = GF_MODE_DPI;
         return TRUE;
     }
     if (gf_equals_ci(name, "OFF")) {
@@ -571,22 +578,46 @@ static int recv_exact(SOCKET s, char *buf, int len)
     return 0;
 }
 
-static void relay_pump(SOCKET from, SOCKET to)
+static void relay_pump_ex(SOCKET from, SOCKET to, int frag)
 {
     char buf[16384];
+    int first = 1;
     for (;;) {
         int n = recv(from, buf, sizeof(buf), 0);
         if (n <= 0)
             break;
+        if (first && frag && n >= 6 &&
+            (unsigned char)buf[0] == 0x16 && (unsigned char)buf[1] == 0x03) {
+            int cut1 = 1;
+            int cut2 = (n > 24) ? 24 : (n - 1);
+            DWORD nd = 1;
+            setsockopt(to, IPPROTO_TCP, TCP_NODELAY, (char *)&nd, sizeof(nd));
+            first = 0;
+            if (send_full(to, buf, cut1) != 0)
+                break;
+            Sleep(6);
+            if (send_full(to, buf + cut1, cut2 - cut1) != 0)
+                break;
+            Sleep(6);
+            if (send_full(to, buf + cut2, n - cut2) != 0)
+                break;
+            continue;
+        }
+        first = 0;
         if (send_full(to, buf, n) != 0)
             break;
     }
 }
 
+static void relay_pump(SOCKET from, SOCKET to)
+{
+    relay_pump_ex(from, to, 0);
+}
+
 static DWORD WINAPI relay_thread(LPVOID arg)
 {
     gf_relay_t *r = (gf_relay_t *)arg;
-    relay_pump(r->a, r->b);
+    relay_pump_ex(r->a, r->b, r->frag);
     shutdown(r->a, SD_BOTH);
     shutdown(r->b, SD_BOTH);
     free(r);
@@ -876,6 +907,7 @@ static void handle_socks_client(gf_tunnel_t *tm, SOCKET c)
         }
         r->a = c;
         r->b = b;
+        r->frag = (tm->mode == GF_MODE_DPI) ? 1 : 0;
         th = CreateThread(NULL, 0, relay_thread, r, 0, NULL);
         if (th)
             CloseHandle(th);
@@ -1186,6 +1218,11 @@ int gf_tunnel_set_mode(gf_tunnel_t *tm, gf_mode_t mode, char *err, size_t err_cc
     }
     if (mode == GF_MODE_WIFI) {
         tm->mode = GF_MODE_WIFI;
+        gf_tunnel_persist_mode(tm);
+        return 0;
+    }
+    if (mode == GF_MODE_DPI) {
+        tm->mode = GF_MODE_DPI;
         gf_tunnel_persist_mode(tm);
         return 0;
     }

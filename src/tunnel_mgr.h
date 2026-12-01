@@ -21,7 +21,8 @@ typedef enum gf_mode {
     GF_MODE_OFF = 0,
     GF_MODE_MOB1 = 1,
     GF_MODE_MOB2 = 2,
-    GF_MODE_WIFI = 3
+    GF_MODE_WIFI = 3,
+    GF_MODE_DPI = 4
 } gf_mode_t;
 
 #define GF_BACKEND_SOCKS    10808

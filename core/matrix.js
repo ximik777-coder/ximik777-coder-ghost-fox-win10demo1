@@ -91,7 +91,7 @@
     var dot = $("dot");
     var ping = $("ping");
     var label = $("radar-label");
-    var alive = st.tunnel === true || st.mode === "OFF";
+    var alive = st.tunnel === true || st.mode === "OFF" || st.mode === "DPI";
     dot.className = "dot " + (alive ? "up" : "down");
     ping.textContent = "ping: " + pingTxt;
     label.textContent = "SIGNAL: " + st.mode + (alive ? " // LINK UP" : " // LINK DOWN");
