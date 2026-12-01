@@ -26,7 +26,7 @@ mkdir -p "$BUILD"
   -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 \
   -municode -mwindows -static-libgcc \
   -o "$BUILD/kenny.exe" \
-  "$SRC/kenny.c" "$SRC/control_api.c" "$SRC/tunnel_mgr.c" "$SRC/utils.c" \
+  "$SRC/main.c" "$SRC/control_api.c" "$SRC/tunnel_mgr.c" "$SRC/profile_gen.c" "$SRC/utils.c" \
   "$BUILD/kenny_rc.o" \
   -lws2_32 -luser32 -lkernel32
 

@@ -1,0 +1,1 @@
+Переименуй uBlock0_<ver>.firefox.signed.xpi в uBlock0@raymondhill.net.xpi и положи сюда (или запусти scripts/setup_deps.sh)

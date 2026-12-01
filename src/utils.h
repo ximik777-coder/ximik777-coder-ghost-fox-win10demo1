@@ -40,4 +40,9 @@ BOOL gf_create_job_child(const wchar_t *cmdline, const wchar_t *workdir, HANDLE 
 void gf_secure_delete(const wchar_t *path);
 void gf_wipe_dir(const wchar_t *dir);
 
+/* thread-safe logging */
+BOOL gf_log_init(const wchar_t *log_path);
+void gf_log(const char *fmt, ...);
+void gf_log_shutdown(void);
+
 #endif

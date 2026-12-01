@@ -171,13 +171,20 @@ static void build_status_json(gf_control_state_t *st, char *out, size_t out_cch)
     gf_mode_t m = st->tunnel.mode;
     BOOL up = (m == GF_MODE_WIFI) || (st->tunnel.proc != NULL);
     DWORD backend = gf_tunnel_backend_port(m);
+    int ping = gf_tunnel_ping(&st->tunnel);
+    const char *engine = gf_engine_name(&st->tunnel);
+    char wifi_esc[600];
+
+    json_escape(st->tunnel.wifi_host, wifi_esc, sizeof(wifi_esc));
 
     snprintf(out, out_cch,
              "{\"ok\":true,\"mode\":\"%s\",\"socks_port\":%lu,\"backend_port\":%lu,"
-             "\"tunnel\":%s,\"has_key\":%s,\"api_port\":%lu}",
+             "\"tunnel\":%s,\"has_key\":%s,\"api_port\":%lu,"
+             "\"ping_ms\":%d,\"engine\":\"%s\",\"wifi_host\":\"%s\",\"wifi_port\":%u}",
              gf_mode_name(m), (unsigned long)st->tunnel.router_port, (unsigned long)backend,
              up ? "true" : "false", st->tunnel.has_key ? "true" : "false",
-             (unsigned long)st->api_port);
+             (unsigned long)st->api_port, ping, engine, wifi_esc,
+             (unsigned)st->tunnel.wifi_port);
 }
 
 static void handle_config_post(gf_control_state_t *st, SOCKET c, const char *body,
@@ -210,6 +217,8 @@ static void handle_config_post(gf_control_state_t *st, SOCKET c, const char *bod
         send_response(c, 500, "application/json", json, strlen(json));
         return;
     }
+    gf_log("control_api: vless key imported, configs written (%s)",
+           gf_engine_name(&st->tunnel));
     snprintf(json, sizeof(json), "{\"ok\":true,\"mode\":\"%s\"}", gf_mode_name(st->tunnel.mode));
     send_response(c, 200, "application/json", json, strlen(json));
 }
@@ -290,8 +299,17 @@ static void handle_client(gf_control_state_t *st, SOCKET c)
             gf_mode_t m;
             if (gf_parse_mode_name(setv, &m)) {
                 char err[256] = {0};
+                char whost[256] = {0};
+                char wport[16] = {0};
+                if (query_param(query, "host", whost, sizeof(whost))) {
+                    unsigned short wpt = 0;
+                    if (query_param(query, "port", wport, sizeof(wport)))
+                        wpt = (unsigned short)strtoul(wport, NULL, 10);
+                    gf_tunnel_set_wifi_endpoint(&st->tunnel, whost, wpt);
+                }
                 if (gf_tunnel_set_mode(&st->tunnel, m, err, sizeof(err)) == 0) {
                     char json[512];
+                    gf_log("control_api: mode set to %s", gf_mode_name(m));
                     build_status_json(st, json, sizeof(json));
                     send_response(c, 200, "application/json", json, strlen(json));
                 } else {
@@ -324,6 +342,16 @@ static void handle_client(gf_control_state_t *st, SOCKET c)
             snprintf(json, sizeof(json), "{\"ok\":true,\"has_key\":%s}",
                      st->tunnel.has_key ? "true" : "false");
             send_response(c, 200, "application/json", json, strlen(json));
+        } else {
+            send_response(c, 405, "application/json", "{\"ok\":false,\"error\":\"method\"}", 31);
+        }
+    } else if (strcmp(path, "/import") == 0) {
+        if (strcmp(method, "POST") == 0 || strcmp(method, "PUT") == 0) {
+            if (body)
+                handle_config_post(st, c, body, body_len);
+            else
+                send_response(c, 400, "application/json",
+                              "{\"ok\":false,\"error\":\"empty body\"}", 39);
         } else {
             send_response(c, 405, "application/json", "{\"ok\":false,\"error\":\"method\"}", 31);
         }

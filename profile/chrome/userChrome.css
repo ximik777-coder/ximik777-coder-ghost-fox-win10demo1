@@ -1,1 +1,98 @@
-/* Ghost Fox custom chrome styles (requires toolkit.legacyUserProfileCustomizations.stylesheets = true) */
+/* Ghost Fox :: киберпанк-тема интерфейса LibreWolf (graphite black + neon #00ff88) */
+
+:root {
+  --gf-bg: #0b0d0c;
+  --gf-bg-deep: #070808;
+  --gf-neon: #00ff88;
+  --gf-neon-dim: #00b361;
+  --gf-text: #c8d6ce;
+  --gf-muted: #5a6f64;
+}
+
+/* Общий фон окон браузера */
+#main-window,
+#navigator-toolbox,
+#browser {
+  background-color: var(--gf-bg) !important;
+  color: var(--gf-text) !important;
+}
+
+/* Панель вкладок */
+#TabsToolbar,
+#tabbrowser-tabs {
+  background-color: var(--gf-bg-deep) !important;
+}
+
+.tabbrowser-tab {
+  color: var(--gf-muted) !important;
+}
+
+.tabbrowser-tab .tab-background {
+  background-color: #121614 !important;
+  border: 1px solid #1d2420 !important;
+  border-radius: 4px 4px 0 0 !important;
+}
+
+/* Активная вкладка — неоновый акцент */
+.tabbrowser-tab[selected] .tab-background {
+  background-color: #0d1f16 !important;
+  border-color: var(--gf-neon) !important;
+  box-shadow: 0 0 8px rgba(0, 255, 136, 0.35) inset !important;
+}
+
+.tabbrowser-tab[selected] .tab-label {
+  color: var(--gf-neon) !important;
+  text-shadow: 0 0 6px rgba(0, 255, 136, 0.55) !important;
+}
+
+/* Адресная строка */
+#urlbar-container,
+#urlbar {
+  background-color: #101412 !important;
+}
+
+#urlbar-background {
+  background-color: #101412 !important;
+  border: 1px solid #1d2420 !important;
+  border-radius: 4px !important;
+}
+
+/* Фокус адресной строки — неоновая рамка */
+#urlbar[focused] > #urlbar-background {
+  border-color: var(--gf-neon) !important;
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.35) !important;
+}
+
+#urlbar-input {
+  color: var(--gf-text) !important;
+  font-family: "Cascadia Mono", "Consolas", monospace !important;
+}
+
+/* Панель инструментов и кнопки */
+#nav-bar {
+  background-color: var(--gf-bg) !important;
+  border-bottom: 1px solid #151b17 !important;
+}
+
+toolbarbutton {
+  color: var(--gf-muted) !important;
+}
+
+toolbarbutton:hover {
+  color: var(--gf-neon) !important;
+}
+
+/* Выпадающие панели (меню, подсказки адресной строки) */
+panel,
+menupopup,
+.popup-internal-box {
+  background-color: var(--gf-bg-deep) !important;
+  color: var(--gf-text) !important;
+}
+
+/* Строка состояния внизу */
+#statuspanel-label {
+  background-color: var(--gf-bg-deep) !important;
+  color: var(--gf-neon) !important;
+  border: 1px solid #151b17 !important;
+}

@@ -14,6 +14,76 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+
+/* ---------------- thread-safe logging ---------------- */
+
+static CRITICAL_SECTION g_log_cs;
+static HANDLE g_log_file = INVALID_HANDLE_VALUE;
+static int g_log_ready = 0;
+
+BOOL gf_log_init(const wchar_t *log_path)
+{
+    InitializeCriticalSection(&g_log_cs);
+    EnterCriticalSection(&g_log_cs);
+    g_log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (g_log_file != INVALID_HANDLE_VALUE) {
+        SetFilePointer(g_log_file, 0, NULL, FILE_END);
+        g_log_ready = 1;
+    }
+    LeaveCriticalSection(&g_log_cs);
+    return (g_log_file != INVALID_HANDLE_VALUE) ? TRUE : FALSE;
+}
+
+void gf_log(const char *fmt, ...)
+{
+    char line[2048];
+    SYSTEMTIME st;
+    va_list ap;
+    int n;
+    DWORD written;
+    DWORD tick;
+
+    va_start(ap, fmt);
+    n = _vsnprintf(line, sizeof(line) - 1, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        n = 0;
+    line[n] = 0;
+
+    EnterCriticalSection(&g_log_cs);
+    if (g_log_ready) {
+        GetLocalTime(&st);
+        tick = GetTickCount();
+        {
+            char stamped[2200];
+            int m = _snprintf(stamped, sizeof(stamped) - 2,
+                              "[%02u:%02u:%02u.%03u][%u] %s\r\n",
+                              st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
+                              (unsigned)(tick / 1000), line);
+            if (m < 0)
+                m = 0;
+            stamped[m] = 0;
+            WriteFile(g_log_file, stamped, (DWORD)strlen(stamped), &written, NULL);
+            (void)written;
+        }
+        FlushFileBuffers(g_log_file);
+    }
+    LeaveCriticalSection(&g_log_cs);
+}
+
+void gf_log_shutdown(void)
+{
+    EnterCriticalSection(&g_log_cs);
+    if (g_log_file != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_log_file);
+        g_log_file = INVALID_HANDLE_VALUE;
+    }
+    g_log_ready = 0;
+    LeaveCriticalSection(&g_log_cs);
+    DeleteCriticalSection(&g_log_cs);
+}
 
 BOOL gf_file_exists(const wchar_t *path)
 {

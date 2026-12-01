@@ -60,14 +60,29 @@ DWORD gf_tunnel_backend_port(gf_mode_t mode)
 {
     switch (mode) {
     case GF_MODE_MOB1:
-        return GF_BACKEND_MOB1;
     case GF_MODE_MOB2:
-        return GF_BACKEND_MOB2;
+        return GF_BACKEND_SOCKS;
     case GF_MODE_WIFI:
-        return GF_SOCKS_WIFI;
     case GF_MODE_OFF:
     default:
         return 0;
+    }
+}
+
+const char *gf_engine_name(const gf_tunnel_t *tm)
+{
+    if (tm->engine_kind == 1)
+        return "xray";
+    if (tm->engine_kind == 2)
+        return "sing-box";
+    return "none";
+}
+
+void gf_tunnel_set_wifi_endpoint(gf_tunnel_t *tm, const char *host, unsigned short port)
+{
+    if (host && host[0]) {
+        snprintf(tm->wifi_host, sizeof(tm->wifi_host), "%s", host);
+        tm->wifi_port = port;
     }
 }
 
@@ -456,16 +471,16 @@ BOOL gf_tunnel_write_configs(gf_tunnel_t *tm, char *err, size_t err_cch)
     }
 
     if (tm->engine_kind == 1) {
-        if (!build_xray_config(&v, GF_BACKEND_MOB1, &c1) ||
-            !build_xray_config(&v, GF_BACKEND_MOB2, &c2)) {
+        if (!build_xray_config(&v, GF_BACKEND_SOCKS, &c1) ||
+            !build_xray_config(&v, GF_BACKEND_SOCKS, &c2)) {
             free(c1);
             free(c2);
             set_err(err, err_cch, "out of memory");
             return FALSE;
         }
     } else if (tm->engine_kind == 2) {
-        if (!build_singbox_config(&v, GF_BACKEND_MOB1, &c1) ||
-            !build_singbox_config(&v, GF_BACKEND_MOB2, &c2)) {
+        if (!build_singbox_config(&v, GF_BACKEND_SOCKS, &c1) ||
+            !build_singbox_config(&v, GF_BACKEND_SOCKS, &c2)) {
             free(c1);
             free(c2);
             set_err(err, err_cch, "out of memory");
@@ -476,8 +491,8 @@ BOOL gf_tunnel_write_configs(gf_tunnel_t *tm, char *err, size_t err_cch)
         return FALSE;
     }
 
-    gf_path_join(p1, GF_MAX_PATH, tm->dpi_dir, L"config_mob1.json");
-    gf_path_join(p2, GF_MAX_PATH, tm->dpi_dir, L"config_mob2.json");
+    gf_path_join(p1, GF_MAX_PATH, tm->dpi_dir, L"mob1.json");
+    gf_path_join(p2, GF_MAX_PATH, tm->dpi_dir, L"mob2.json");
     ok = gf_write_file_utf8(p1, c1, strlen(c1)) && gf_write_file_utf8(p2, c2, strlen(c2));
     free(c1);
     free(c2);
@@ -513,8 +528,8 @@ void gf_tunnel_clear_key(gf_tunnel_t *tm)
     tm->has_key = FALSE;
     tm->vless_key[0] = 0;
     gf_path_join(kp, GF_MAX_PATH, tm->dpi_dir, L"key.txt");
-    gf_path_join(c1, GF_MAX_PATH, tm->dpi_dir, L"config_mob1.json");
-    gf_path_join(c2, GF_MAX_PATH, tm->dpi_dir, L"config_mob2.json");
+    gf_path_join(c1, GF_MAX_PATH, tm->dpi_dir, L"mob1.json");
+    gf_path_join(c2, GF_MAX_PATH, tm->dpi_dir, L"mob2.json");
     gf_secure_delete(kp);
     gf_secure_delete(c1);
     gf_secure_delete(c2);
@@ -577,29 +592,50 @@ static DWORD WINAPI relay_thread(LPVOID arg)
     return 0;
 }
 
+static int connect_host_port(const char *host, unsigned short port, SOCKET *out)
+{
+    char portstr[8];
+    struct addrinfo hints, *res = NULL, *it;
+    SOCKET s = INVALID_SOCKET;
+
+    snprintf(portstr, sizeof(portstr), "%u", (unsigned)port);
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, portstr, &hints, &res) != 0)
+        return -1;
+    for (it = res; it; it = it->ai_next) {
+        s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        if (s == INVALID_SOCKET)
+            continue;
+        if (connect(s, it->ai_addr, (int)it->ai_addrlen) == 0)
+            break;
+        closesocket(s);
+        s = INVALID_SOCKET;
+    }
+    freeaddrinfo(res);
+    if (s == INVALID_SOCKET)
+        return -1;
+    *out = s;
+    return 0;
+}
+
 static int connect_target(gf_tunnel_t *tm, const char *domain, const unsigned char *addr,
                           int atyp, unsigned short port, SOCKET *out)
 {
-    unsigned short backend = (unsigned short)gf_tunnel_backend_port(tm->mode);
+    gf_mode_t mode = tm->mode;
 
-    if (backend != 0) {
-        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        struct sockaddr_in sa;
-        if (s == INVALID_SOCKET)
-            return -1;
-        memset(&sa, 0, sizeof(sa));
-        sa.sin_family = AF_INET;
-        sa.sin_port = htons(backend);
-        if (inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr) != 1) {
-            closesocket(s);
-            return -1;
-        }
-        if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-            closesocket(s);
-            return -1;
-        }
-        *out = s;
-        return 0;
+    if (mode == GF_MODE_MOB1 || mode == GF_MODE_MOB2) {
+        return connect_host_port("127.0.0.1", GF_BACKEND_SOCKS, out);
+    }
+    if (mode == GF_MODE_WIFI) {
+        char host[256];
+        snprintf(host, sizeof(host), "%s", tm->wifi_host);
+        if (!host[0])
+            snprintf(host, sizeof(host), "%s", GF_WIFI_DEFAULT_HOST);
+        return connect_host_port(host,
+                                 tm->wifi_port ? tm->wifi_port : (unsigned short)GF_WIFI_DEFAULT_PORT,
+                                 out);
     }
 
     if (atyp == 1) {
@@ -861,6 +897,123 @@ void gf_router_stop(gf_tunnel_t *tm)
     }
 }
 
+/* ---------------- ping probe ---------------- */
+
+static int probe_ms(const char *host, unsigned short port, int use_socks)
+{
+    SOCKET s = INVALID_SOCKET;
+    u_long nonblock = 1;
+    struct addrinfo hints, *res = NULL, *it;
+    char portstr[8];
+    LARGE_INTEGER freq, t0, t1;
+    fd_set wset;
+    struct timeval tv;
+    int ms = -1;
+    int connected = 0;
+
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t0);
+
+    snprintf(portstr, sizeof(portstr), "%u", (unsigned)port);
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, portstr, &hints, &res) != 0)
+        return -1;
+
+    for (it = res; it && !connected; it = it->ai_next) {
+        s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        if (s == INVALID_SOCKET)
+            continue;
+        ioctlsocket(s, FIONBIO, &nonblock);
+        if (connect(s, it->ai_addr, (int)it->ai_addrlen) == 0) {
+            connected = 1;
+            break;
+        }
+        FD_ZERO(&wset);
+        FD_SET(s, &wset);
+        tv.tv_sec = 1;
+        tv.tv_usec = 500000;
+        if (select(s + 1, NULL, &wset, NULL, &tv) > 0) {
+            int err = 0;
+            int errlen = (int)sizeof(err);
+            if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char *)&err, &errlen) == 0 && err == 0)
+                connected = 1;
+        }
+        if (!connected) {
+            closesocket(s);
+            s = INVALID_SOCKET;
+        }
+    }
+    freeaddrinfo(res);
+    if (!connected) {
+        if (s != INVALID_SOCKET)
+            closesocket(s);
+        return -1;
+    }
+
+    {
+        u_long block = 0;
+        DWORD tmo = 1500;
+        unsigned char hs[2], req[16], rep[16];
+        int ok = 1;
+        ioctlsocket(s, FIONBIO, &block);
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char *)&tmo, sizeof(tmo));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (char *)&tmo, sizeof(tmo));
+        if (use_socks) {
+            hs[0] = 0x05;
+            hs[1] = 0x01;
+            req[0] = 0x05;
+            req[1] = 0x01;
+            req[2] = 0x00;
+            req[3] = 0x01;
+            req[4] = 1; req[5] = 1; req[6] = 1; req[7] = 1;
+            req[8] = 0x01; req[9] = 0xBB;
+            if (send(s, (const char *)hs, 2, 0) != 2 ||
+                recv(s, (char *)rep, 2, 0) != 2 || rep[0] != 0x05 || rep[1] != 0x00 ||
+                send(s, (const char *)req, 10, 0) != 10 ||
+                recv(s, (char *)rep, 4, 0) != 4 || rep[1] != 0x00)
+                ok = 0;
+            if (ok) {
+                int left = (rep[3] == 1) ? 6 : (rep[3] == 4) ? 18 : 2;
+                while (left > 0) {
+                    int n = recv(s, (char *)rep, left, 0);
+                    if (n <= 0) { ok = 0; break; }
+                    left -= n;
+                }
+            }
+        }
+        QueryPerformanceCounter(&t1);
+        if (ok)
+            ms = (int)((t1.QuadPart - t0.QuadPart) * 1000 / freq.QuadPart);
+    }
+    closesocket(s);
+    return ms;
+}
+
+int gf_tunnel_ping(gf_tunnel_t *tm)
+{
+    DWORD now = GetTickCount();
+    gf_mode_t m = tm->mode;
+    int ms;
+
+    if (tm->last_ping_tick != 0 &&
+        (LONG)(now - (DWORD)tm->last_ping_tick) < 3000)
+        return (int)tm->last_ping_ms;
+
+    if (m == GF_MODE_MOB1 || m == GF_MODE_MOB2)
+        ms = probe_ms("127.0.0.1", (unsigned short)GF_BACKEND_SOCKS, 1);
+    else if (m == GF_MODE_WIFI)
+        ms = probe_ms(tm->wifi_host[0] ? tm->wifi_host : GF_WIFI_DEFAULT_HOST,
+                      tm->wifi_port ? tm->wifi_port : (unsigned short)GF_WIFI_DEFAULT_PORT, 1);
+    else
+        ms = probe_ms(GF_PING_TARGET, GF_PING_TARGET_PORT, 0);
+
+    InterlockedExchange(&tm->last_ping_ms, (LONG)ms);
+    InterlockedExchange(&tm->last_ping_tick, (LONG)now);
+    return ms;
+}
+
 /* ---------------- lifecycle ---------------- */
 
 void gf_tunnel_init(gf_tunnel_t *tm, const wchar_t *base, HANDLE job)
@@ -873,6 +1026,9 @@ void gf_tunnel_init(gf_tunnel_t *tm, const wchar_t *base, HANDLE job)
     tm->job = job;
     tm->router_sock = INVALID_SOCKET;
     tm->mode = GF_MODE_MOB1;
+    tm->last_ping_ms = -1;
+    snprintf(tm->wifi_host, sizeof(tm->wifi_host), "%s", GF_WIFI_DEFAULT_HOST);
+    tm->wifi_port = (unsigned short)GF_WIFI_DEFAULT_PORT;
 
     gf_path_join(tm->base_dir, GF_MAX_PATH, base, L"");
     gf_path_join(tm->dpi_dir, GF_MAX_PATH, base, L"dpi");
@@ -954,7 +1110,7 @@ int gf_tunnel_set_mode(gf_tunnel_t *tm, gf_mode_t mode, char *err, size_t err_cc
     if (tm->has_key && !gf_tunnel_write_configs(tm, err, err_cch))
         return -1;
 
-    cfgname = (mode == GF_MODE_MOB1) ? L"config_mob1.json" : L"config_mob2.json";
+    cfgname = (mode == GF_MODE_MOB1) ? L"mob1.json" : L"mob2.json";
     gf_path_join(cfg, GF_MAX_PATH, tm->dpi_dir, cfgname);
     if (!gf_file_exists(cfg)) {
         set_err(err, err_cch, "config not found: import a vless:// key on the matrix page first");
