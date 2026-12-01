@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Fox // Matrix</title>
+<style>
+  :root { --neon: #00ff66; --dim: #0a3; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden;
+               font-family: "Consolas", "Courier New", monospace; color: var(--neon); }
+  #matrix { position: fixed; inset: 0; z-index: 0; opacity: .45; }
+  #ui { position: relative; z-index: 2; height: 100%; display: flex;
+        flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+  #logo { font-size: 42px; letter-spacing: 8px; cursor: pointer; user-select: none;
+          text-shadow: 0 0 8px var(--neon), 0 0 24px var(--dim); }
+  #subtitle { font-size: 12px; letter-spacing: 4px; opacity: .6; }
+  #panel { display: flex; gap: 14px; margin-top: 8px; }
+  .mode-btn { background: transparent; color: var(--neon); border: 1px solid var(--neon);
+              padding: 12px 26px; font: inherit; font-size: 16px; letter-spacing: 2px;
+              cursor: pointer; transition: all .15s; }
+  .mode-btn:hover { background: rgba(0,255,102,.12); box-shadow: 0 0 12px var(--dim); }
+  .mode-btn.active { background: var(--neon); color: #000; font-weight: bold;
+                     box-shadow: 0 0 18px var(--neon); }
+  #status { font-size: 13px; line-height: 1.7; border: 1px dashed rgba(0,255,102,.5);
+            padding: 12px 22px; min-width: 340px; text-align: center; }
+  #status .err { color: #ff5555; }
+  #vault { display: flex; flex-direction: column; gap: 8px; width: 480px; max-width: 90vw; }
+  #vless { background: rgba(0,255,102,.05); border: 1px solid rgba(0,255,102,.4);
+           color: var(--neon); font: inherit; font-size: 12px; padding: 10px; height: 72px;
+           resize: vertical; }
+  #vless:focus { outline: none; box-shadow: 0 0 10px var(--dim); }
+  #vault .row { display: flex; gap: 10px; }
+  .mini-btn { flex: 1; background: transparent; color: var(--neon);
+              border: 1px solid rgba(0,255,102,.5); padding: 8px; font: inherit;
+              font-size: 12px; letter-spacing: 2px; cursor: pointer; }
+  .mini-btn:hover { background: rgba(0,255,102,.12); }
+  #log { font-size: 11px; min-height: 18px; opacity: .8; }
+  #log.bad { color: #ff5555; }
+  #scan { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+          background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); }
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<div id="scan"></div>
+<div id="ui">
+  <div id="logo">&#9629; GHOST FOX &#9629;</div>
+  <div id="subtitle">P O R T A B L E &nbsp; S T E A L T &nbsp; T E R M I N A L</div>
+  <div id="panel">
+    <button class="mode-btn" data-mode="MOB1">MOB1</button>
+    <button class="mode-btn" data-mode="MOB2">MOB2</button>
+    <button class="mode-btn" data-mode="WIFI">WIFI</button>
+    <button class="mode-btn" data-mode="OFF">OFF</button>
+  </div>
+  <div id="status">CONNECTING...</div>
+  <div id="vault">
+    <textarea id="vless" spellcheck="false"
+      placeholder="paste vless:// key here (VLESS Reality / TLS)..."></textarea>
+    <div class="row">
+      <button id="apply" class="mini-btn">IMPORT KEY</button>
+      <button id="wipe" class="mini-btn">WIPE KEY</button>
+    </div>
+    <div id="log"></div>
+  </div>
+</div>
+<script src="matrix.js"></script>
+</body>
+</html>
