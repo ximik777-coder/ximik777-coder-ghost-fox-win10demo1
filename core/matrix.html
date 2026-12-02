@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Fox :: Матрица</title>
+<style>
+:root {
+  --bg: #05070a;
+  --panel: #0a0f0d;
+  --neon: #00ff88;
+  --neon-dim: #00b361;
+  --red: #ff3355;
+  --text: #b8ffd9;
+  --muted: #3a6b52;
+  --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  overflow: hidden;
+}
+#rain {
+  position: fixed; inset: 0; z-index: 0; opacity: .55;
+}
+.scanlines {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 2px, transparent 2px 4px);
+  mix-blend-mode: multiply;
+}
+.wrap {
+  position: relative; z-index: 2; height: 100%;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 24px 16px; gap: 14px; overflow-y: auto;
+}
+header { text-align: center; user-select: none; cursor: pointer; }
+h1 {
+  font-size: 34px; letter-spacing: 6px; color: var(--neon);
+  text-shadow: 0 0 12px rgba(0,255,136,.65), 0 0 40px rgba(0,255,136,.25);
+}
+header .sub { color: var(--muted); font-size: 12px; letter-spacing: 3px; margin-top: 4px; }
+
+.searchbar {
+  display: flex; gap: 8px; width: min(720px, 94vw); margin-top: 10px;
+}
+.searchbar select {
+  background: var(--panel); color: var(--neon); border: 1px solid var(--muted);
+  font-family: var(--mono); font-size: 13px; padding: 0 6px; border-radius: 4px;
+}
+.searchbar input {
+  flex: 1; background: rgba(6,14,10,.85); border: 1px solid var(--muted);
+  color: var(--text); font-family: var(--mono); font-size: 14px;
+  padding: 10px 12px; border-radius: 4px; outline: none;
+}
+.searchbar input:focus { border-color: var(--neon); box-shadow: 0 0 10px rgba(0,255,136,.35); }
+.searchbar button {
+  background: var(--panel); color: var(--neon); border: 1px solid var(--neon-dim);
+  font-family: var(--mono); padding: 0 16px; cursor: pointer; border-radius: 4px;
+}
+.searchbar button:hover { background: rgba(0,255,136,.12); }
+
+.radar {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--muted); letter-spacing: 1px;
+}
+.radar .dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #444; box-shadow: none; transition: all .3s;
+}
+.radar .dot.up { background: var(--neon); box-shadow: 0 0 10px rgba(0,255,136,.8); }
+.radar .dot.down { background: var(--red); box-shadow: 0 0 10px rgba(255,51,85,.8); }
+.radar .ping { color: var(--text); }
+
+.panel {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  width: min(720px, 94vw); margin-top: 8px;
+}
+.mode-btn {
+  background: var(--panel); border: 1px solid var(--muted); color: var(--muted);
+  font-family: var(--mono); font-size: 16px; letter-spacing: 2px;
+  padding: 18px 0; cursor: pointer; border-radius: 6px; transition: all .25s;
+}
+a.mode-btn {
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+.mode-btn:hover { border-color: var(--neon-dim); color: var(--text); }
+.mode-btn.active {
+  border-color: var(--neon); color: var(--neon);
+  box-shadow: 0 0 16px rgba(0,255,136,.4), inset 0 0 12px rgba(0,255,136,.12);
+  text-shadow: 0 0 8px rgba(0,255,136,.8);
+}
+.statusbox {
+  width: min(720px, 94vw); background: rgba(6,14,10,.85);
+  border: 1px solid var(--muted); border-radius: 6px;
+  padding: 12px 16px; font-size: 13px; line-height: 1.7; white-space: pre-wrap;
+}
+.statusbox .k { color: var(--muted); }
+.statusbox .v { color: var(--neon); }
+.statusbox .v.err { color: var(--red); }
+
+.importer {
+  width: min(720px, 94vw); background: rgba(6,14,10,.85);
+  border: 1px solid var(--muted); border-radius: 6px; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.importer .lbl { font-size: 11px; letter-spacing: 2px; color: var(--muted); }
+.importer textarea {
+  background: #030806; border: 1px solid var(--muted); color: var(--text);
+  font-family: var(--mono); font-size: 12px; min-height: 64px; padding: 8px;
+  border-radius: 4px; resize: vertical; outline: none;
+}
+.importer textarea:focus { border-color: var(--neon); }
+.importer .row { display: flex; gap: 10px; }
+.importer button {
+  flex: 1; background: var(--panel); color: var(--neon);
+  border: 1px solid var(--neon-dim); font-family: var(--mono);
+  padding: 9px 0; cursor: pointer; border-radius: 4px; font-size: 13px; letter-spacing: 2px;
+}
+.importer button:hover { background: rgba(0,255,136,.12); }
+.importer button.wipe { color: var(--red); border-color: var(--red); }
+.importer button.wipe:hover { background: rgba(255,51,85,.12); }
+#log {
+  font-size: 11px; color: var(--muted); min-height: 14px; letter-spacing: 1px;
+}
+footer { margin-top: auto; font-size: 11px; color: #1e3a2b; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div class="scanlines"></div>
+<div class="wrap">
+  <header id="logo">
+    <h1>GHOST FOX</h1>
+    <div class="sub">STEALTH CONTROL MATRIX</div>
+  </header>
+
+  <div class="searchbar">
+    <select id="engine" title="Поисковая система">
+      <option value="ddg">DuckDuckGo</option>
+      <option value="startpage">Startpage</option>
+      <option value="brave">Brave</option>
+      <option value="searxng">SearXNG</option>
+    </select>
+    <input id="q" type="text" placeholder="поиск в приватной сети..." autocomplete="off" spellcheck="false">
+    <button id="go">GO</button>
+  </div>
+
+  <div class="radar">
+    <div id="dot" class="dot"></div>
+    <span id="radar-label">SIGNAL: ---</span>
+    <span class="ping" id="ping">ping: --- ms</span>
+  </div>
+
+  <div class="panel">
+    <button class="mode-btn" data-mode="MOB1">MOB1</button>
+    <button class="mode-btn" data-mode="MOB2">MOB2</button>
+    <button class="mode-btn" data-mode="DPI" title="Бесплатный обход блокировок: фрагментация TLS, ключ не нужен">DPI ★</button>
+    <button class="mode-btn" data-mode="WIFI">WIFI</button>
+    <button class="mode-btn" data-mode="OFF">OFF</button>
+    <a class="mode-btn yt-btn" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" title="Открыть YouTube в новой вкладке">▶ YOUTUBE</a>
+  </div>
+
+  <div class="statusbox" id="status">подключение к API...</div>
+
+  <div class="importer">
+    <div class="lbl">VLESS:// КЛЮЧ (REALITY) — ВСТАВЬ И ИМПОРТИРУЙ</div>
+    <textarea id="vless" placeholder="vless://uuid@host:port?security=reality&sni=...&pbk=...&sid=...&fp=chrome&flow=xtls-rprx-vision" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="btn-import">IMPORT</button>
+      <button id="btn-paste">PASTE</button>
+      <button id="btn-wipe" class="wipe">WIPE KEY</button>
+    </div>
+  </div>
+
+  <div id="log"></div>
+  <footer>GHOST FOX v2.0 // USER-SPACE ONLY // NO KERNEL DRIVERS</footer>
+</div>
+<script src="matrix.js"></script>
+</body>
+</html>
