@@ -1010,17 +1010,23 @@ static DWORD WINAPI router_thread(LPVOID arg)
         if (bind(s, (struct sockaddr *)&sa, sizeof(sa)) == 0 && listen(s, 16) == 0) {
             tm->router_sock = s;
             InterlockedExchange(&tm->router_port, (LONG)ports[i]);
+            gf_log("router: listening on 127.0.0.1:%u", (unsigned)ports[i]);
             break;
         }
+        gf_log("router: bind FAILED on %u err=%lu (another kenny.exe running?)",
+               (unsigned)ports[i], (unsigned long)WSAGetLastError());
         closesocket(s);
     }
-    if (tm->router_sock == INVALID_SOCKET)
+    if (tm->router_sock == INVALID_SOCKET) {
+        gf_log("router: NO PORT AVAILABLE, browser proxy will not work");
         return 1;
+    }
 
     while (InterlockedCompareExchange(&tm->router_running, 0, 0) != 0) {
         SOCKET c = accept(tm->router_sock, NULL, NULL);
         if (c == INVALID_SOCKET)
             break;
+        gf_log("socks: client accepted");
         {
             sock_session_t *ss = (sock_session_t *)malloc(sizeof(*ss));
             if (ss) {

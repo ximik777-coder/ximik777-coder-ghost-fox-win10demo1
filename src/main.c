@@ -122,6 +122,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR pCmdLine, int nShow)
     gf_log_init(log_path);
     gf_log("==== Ghost Fox kenny.exe started ====");
 
+    {
+        HANDLE mu = CreateMutexW(NULL, TRUE, L"Local\\GhostFoxKennySingle");
+        if (mu && GetLastError() == ERROR_ALREADY_EXISTS)
+            gf_log("warning: another kenny.exe is already running (ports 1080/18080 may be busy)");
+    }
+
     CreateDirectoryW(profile, NULL);
 
     job = CreateJobObjectW(NULL, L"GhostFox_Kenny_Job");
