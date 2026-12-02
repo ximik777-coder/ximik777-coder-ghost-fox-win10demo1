@@ -648,6 +648,41 @@ static DWORD WINAPI relay_thread(LPVOID arg)
     return 0;
 }
 
+static SOCKET tcp_connect_ex(struct sockaddr *sa, int salen, DWORD timeout_ms)
+{
+    SOCKET s = socket(sa->sa_family, SOCK_STREAM, IPPROTO_TCP);
+    u_long nb = 1;
+    if (s == INVALID_SOCKET)
+        return INVALID_SOCKET;
+    ioctlsocket(s, FIONBIO, &nb);
+    if (connect(s, sa, salen) != 0) {
+        fd_set w;
+        struct timeval tv;
+        int soerr = 0;
+        int slen = (int)sizeof(soerr);
+        if (WSAGetLastError() != WSAEWOULDBLOCK) {
+            closesocket(s);
+            return INVALID_SOCKET;
+        }
+        FD_ZERO(&w);
+        FD_SET(s, &w);
+        tv.tv_sec = timeout_ms / 1000;
+        tv.tv_usec = (timeout_ms % 1000) * 1000;
+        if (select(0, NULL, &w, NULL, &tv) != 1) {
+            closesocket(s);
+            return INVALID_SOCKET;
+        }
+        if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char *)&soerr, &slen) != 0 ||
+            soerr != 0) {
+            closesocket(s);
+            return INVALID_SOCKET;
+        }
+    }
+    nb = 0;
+    ioctlsocket(s, FIONBIO, &nb);
+    return s;
+}
+
 static int connect_host_port(const char *host, unsigned short port, SOCKET *out)
 {
     char portstr[8];
@@ -661,13 +696,9 @@ static int connect_host_port(const char *host, unsigned short port, SOCKET *out)
     if (getaddrinfo(host, portstr, &hints, &res) != 0)
         return -1;
     for (it = res; it; it = it->ai_next) {
-        s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
-        if (s == INVALID_SOCKET)
-            continue;
-        if (connect(s, it->ai_addr, (int)it->ai_addrlen) == 0)
+        s = tcp_connect_ex(it->ai_addr, (int)it->ai_addrlen, 3500);
+        if (s != INVALID_SOCKET)
             break;
-        closesocket(s);
-        s = INVALID_SOCKET;
     }
     freeaddrinfo(res);
     if (s == INVALID_SOCKET)
@@ -783,32 +814,26 @@ static int connect_target(gf_tunnel_t *tm, const char *domain, const unsigned ch
 
     if (atyp == 1) {
         struct sockaddr_in sa;
-        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (s == INVALID_SOCKET)
-            return -1;
+        SOCKET s;
         memset(&sa, 0, sizeof(sa));
         sa.sin_family = AF_INET;
         sa.sin_port = htons(port);
         memcpy(&sa.sin_addr, addr, 4);
-        if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-            closesocket(s);
+        s = tcp_connect_ex((struct sockaddr *)&sa, sizeof(sa), 3500);
+        if (s == INVALID_SOCKET)
             return -1;
-        }
         *out = s;
         return 0;
     } else if (atyp == 4) {
         struct sockaddr_in6 sa;
-        SOCKET s = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
-        if (s == INVALID_SOCKET)
-            return -1;
+        SOCKET s;
         memset(&sa, 0, sizeof(sa));
         sa.sin6_family = AF_INET6;
         sa.sin6_port = htons(port);
         memcpy(&sa.sin6_addr, addr, 16);
-        if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-            closesocket(s);
+        s = tcp_connect_ex((struct sockaddr *)&sa, sizeof(sa), 3500);
+        if (s == INVALID_SOCKET)
             return -1;
-        }
         *out = s;
         return 0;
     } else {
@@ -825,13 +850,9 @@ static int connect_target(gf_tunnel_t *tm, const char *domain, const unsigned ch
         if (getaddrinfo(host, portstr, &hints, &res) != 0)
             return -1;
         for (it = res; it; it = it->ai_next) {
-            s = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
-            if (s == INVALID_SOCKET)
-                continue;
-            if (connect(s, it->ai_addr, (int)it->ai_addrlen) == 0)
+            s = tcp_connect_ex(it->ai_addr, (int)it->ai_addrlen, 3500);
+            if (s != INVALID_SOCKET)
                 break;
-            closesocket(s);
-            s = INVALID_SOCKET;
         }
         freeaddrinfo(res);
         if (s == INVALID_SOCKET)
@@ -910,11 +931,18 @@ static void handle_socks_client(gf_tunnel_t *tm, SOCKET c)
     setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (char *)&tmo, sizeof(tmo));
     setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, (char *)&tmo, sizeof(tmo));
 
+    gf_log("socks: CONNECT %s:%u (%s)",
+           domain[0] ? domain : "<ip>", (unsigned)port, gf_mode_name(tm->mode));
     if (connect_target(tm, domain, addr, atyp, port, &b) != 0) {
+        gf_log("socks: FAILED %s:%u err=%lu",
+               domain[0] ? domain : "<ip>", (unsigned)port,
+               (unsigned long)WSAGetLastError());
         send(c, (char *)failreply, 10, 0);
         closesocket(c);
         return;
     }
+    if (tm->mode == GF_MODE_DPI && gf_frag_target(domain))
+        gf_log("socks: DPI fragment %s", domain);
     if (send(c, (char *)okreply, 10, 0) != 10) {
         closesocket(c);
         closesocket(b);
