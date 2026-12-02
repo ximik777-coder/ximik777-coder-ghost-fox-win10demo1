@@ -96,7 +96,7 @@
     ping.textContent = "ping: " + pingTxt;
     label.textContent = "SIGNAL: " + st.mode + (alive ? " // LINK UP" : " // LINK DOWN");
 
-    var btns = document.querySelectorAll(".mode-btn");
+    var btns = document.querySelectorAll(".mode-btn[data-mode]");
     for (var i = 0; i < btns.length; i++)
       btns[i].classList.toggle("active", btns[i].dataset.mode === st.mode);
   }
@@ -245,7 +245,7 @@
       if (e.key === "Enter") doSearch();
     });
 
-    var btns = document.querySelectorAll(".mode-btn");
+    var btns = document.querySelectorAll(".mode-btn[data-mode]");
     for (var i = 0; i < btns.length; i++)
       btns[i].addEventListener("click", function () { setMode(this.dataset.mode); });
 

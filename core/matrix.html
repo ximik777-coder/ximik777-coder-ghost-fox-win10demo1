@@ -83,6 +83,10 @@ header .sub { color: var(--muted); font-size: 12px; letter-spacing: 3px; margin-
   font-family: var(--mono); font-size: 16px; letter-spacing: 2px;
   padding: 18px 0; cursor: pointer; border-radius: 6px; transition: all .25s;
 }
+a.mode-btn {
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
 .mode-btn:hover { border-color: var(--neon-dim); color: var(--text); }
 .mode-btn.active {
   border-color: var(--neon); color: var(--neon);
@@ -157,6 +161,7 @@ footer { margin-top: auto; font-size: 11px; color: #1e3a2b; letter-spacing: 2px;
     <button class="mode-btn" data-mode="DPI" title="Бесплатный обход блокировок: фрагментация TLS, ключ не нужен">DPI ★</button>
     <button class="mode-btn" data-mode="WIFI">WIFI</button>
     <button class="mode-btn" data-mode="OFF">OFF</button>
+    <a class="mode-btn yt-btn" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" title="Открыть YouTube в новой вкладке">▶ YOUTUBE</a>
   </div>
 
   <div class="statusbox" id="status">подключение к API...</div>

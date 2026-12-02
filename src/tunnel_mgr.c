@@ -554,6 +554,30 @@ static void gf_tunnel_persist_mode(gf_tunnel_t *tm)
 
 /* ---------------- SOCKS5 router ---------------- */
 
+static int ends_with_ci(const char *s, const char *suf)
+{
+    size_t ls = strlen(s), lf = strlen(suf);
+    if (ls < lf)
+        return 0;
+    return _stricmp(s + ls - lf, suf) == 0;
+}
+
+static int gf_frag_target(const char *domain)
+{
+    static const char *const suffixes[] = {
+        "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com",
+        "ggpht.com", "youtube-nocookie.com", "googleusercontent.com",
+        "googleapis.com", "gstatic.com", "google.com"
+    };
+    size_t i;
+    if (!domain || !domain[0])
+        return 0;
+    for (i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++)
+        if (ends_with_ci(domain, suffixes[i]))
+            return 1;
+    return 0;
+}
+
 static int send_full(SOCKET s, const char *buf, int len)
 {
     int sent = 0;
@@ -907,7 +931,7 @@ static void handle_socks_client(gf_tunnel_t *tm, SOCKET c)
         }
         r->a = c;
         r->b = b;
-        r->frag = (tm->mode == GF_MODE_DPI) ? 1 : 0;
+        r->frag = (tm->mode == GF_MODE_DPI && gf_frag_target(domain)) ? 1 : 0;
         th = CreateThread(NULL, 0, relay_thread, r, 0, NULL);
         if (th)
             CloseHandle(th);
